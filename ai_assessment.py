@@ -20,6 +20,36 @@ TRUSTED_DOMAINS = [
     "mayoclinic.org",
     "healthlinkbc.ca",
     "msdmanuals.com",
+    "clevelandclinic.org",
+    "hopkinsmedicine.org",
+    "health.harvard.edu",
+    "fda.gov",
+    "stanfordmedicine.org",
+    "merckmanuals.com",
+    "nice.org.uk",
+    "nhsinform.scot",
+    "gov.uk",
+    "healthdirect.gov.au",
+    "betterhealth.vic.gov.au",
+    "health.gov.au",
+    "rch.org.au",
+    "tewhatuora.govt.nz",
+    "health.govt.nz",
+    "hse.ie",
+    "healthhub.sg",
+    "moh.gov.sg",
+    "ecdc.europa.eu",
+    "ema.europa.eu",
+    "cochrane.org",
+    "unicef.org",
+    "paho.org",
+    "thelancet.com",
+    "nejm.org",
+    "bmj.com",
+    "jamanetwork.com",
+    "nature.com",
+    "cochranelibrary.com",
+    "journals.plos.org",
 ]
 
 SYSTEM_INSTRUCTIONS = """
@@ -32,6 +62,7 @@ You must:
 - Base factual medical statements on the retrieved allowed-domain sources.
 - Prefer government public-health agencies, NIH/MedlinePlus, peer-reviewed
   PubMed material, WHO, and established health systems.
+- Prefer English-language sources worldwide, current guidelines and systematic reviews. Cross-check independent sources when possible, explain disagreements, and distinguish country-specific guidance. Do not treat one study as definitive.
 - Clearly distinguish established information from uncertainty.
 - Include source citations/links in the answer. Never invent a source or URL.
 - Explain medical terms in plain language.
