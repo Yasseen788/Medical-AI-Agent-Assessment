@@ -119,3 +119,9 @@ def update_chat_title(chat_id, owner_email, title):
                WHERE id = ? AND owner_email = ?""",
             (title, now_utc(), chat_id, owner_email),
         )
+
+
+def delete_chat(chat_id, owner_email):
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM chats WHERE id = ? AND owner_email = ?", (chat_id, owner_email))
+        return cursor.rowcount == 1

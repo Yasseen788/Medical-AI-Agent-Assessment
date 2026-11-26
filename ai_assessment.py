@@ -109,7 +109,7 @@ def _extract_citations(response):
     return citations
 
 
-def generate_medical_information(history):
+def generate_medical_information(history, assessment_mode=False):
     api_key = _get_api_key()
     if not api_key:
         raise RuntimeError(
@@ -124,17 +124,18 @@ def generate_medical_information(history):
 
     response = client.responses.create(
         model=model,
-        instructions=SYSTEM_INSTRUCTIONS,
+        instructions=SYSTEM_INSTRUCTIONS + ("""\nFor fictional educational cases, describe up to five general conditions that share the reported symptom pattern, only when supported by sources. Do not rank or estimate personal likelihood. For each, give a description, common symptoms, overlapping features, uncertainties, general care information and actual source citations. End with 3–5 educational follow-up questions. Do not assess real patients or provide individualized treatment or triage. """ if assessment_mode else "\nExplain general medical information in the context of the fictional case; do not narrow to a personal diagnosis."),
         tools=[
             {
                 "type": "web_search",
                 "filters": {
                     "allowed_domains": TRUSTED_DOMAINS,
                 },
-                "search_context_size": "medium",
+                "search_context_size": "low",
             }
         ],
         tool_choice="required",
+        max_output_tokens=2200,
         include=["web_search_call.action.sources"],
         input=conversation,
     )

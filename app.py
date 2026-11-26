@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import streamlit as st
 from datetime import date, datetime
 from database import (
@@ -8,6 +9,7 @@ from database import (
     get_chat,
     add_message,
     update_chat_title,
+    delete_chat,
 )
 from ai_assessment import generate_medical_information
 
@@ -15,9 +17,11 @@ from ai_assessment import generate_medical_information
 # PAGE CONFIGURATION
 # --------------------------------------------------
 
+LOGO = str(Path(__file__).parent / 'assets' / 'logo.svg')
+
 st.set_page_config(
     page_title="Medical AI Assessment",
-    page_icon=None,
+    page_icon=LOGO,
     layout="wide",
 )
 
@@ -164,6 +168,7 @@ except Exception:
     logged_in = False
 
 if not logged_in:
+    st.image(LOGO, width=64)
     st.title("MedicAI")
     st.write("Sign in with Google to access your saved conversations.")
     st.button(
@@ -187,9 +192,10 @@ if not user_email:
 
 @st.dialog("Welcome", width="small")
 def welcome_dialog():
+    st.image(LOGO, width=64)
     st.markdown(
         """
-        <div class="welcome-copy">
+        <div class="login-greeting">
             <h2>Welcome to MedicAI</h2>
             <p>Start a new assessment or return to a previous conversation.</p>
         </div>
@@ -212,6 +218,7 @@ if "active_chat_id" not in st.session_state:
     st.session_state["active_chat_id"] = None
 
 with st.sidebar:
+    st.image(LOGO, width=64)
     st.title("MedicAI")
     st.caption("Assessment workspace")
 
@@ -236,6 +243,19 @@ with st.sidebar:
             st.session_state["active_chat_id"] = chat_id
             st.rerun()
 
+    if st.session_state.get("active_chat_id") is not None:
+        if st.button("Delete current chat"):
+            st.session_state["delete_pending"] = st.session_state["active_chat_id"]
+        if st.session_state.get("delete_pending") == st.session_state["active_chat_id"]:
+            st.warning("Permanently delete this conversation?")
+            if st.button("Confirm deletion"):
+                delete_chat(st.session_state["active_chat_id"], user_email)
+                st.session_state["active_chat_id"] = None
+                st.session_state.pop("delete_pending", None)
+                st.rerun()
+            if st.button("Cancel deletion"):
+                st.session_state.pop("delete_pending", None)
+                st.rerun()
     st.divider()
     st.caption(f"Signed in as {display_name}")
     st.caption(user_email)
@@ -264,6 +284,7 @@ if chat is None:
 # MAIN PAGE AND SAFETY NOTICE
 # --------------------------------------------------
 
+st.image(LOGO, width=64)
 st.title("MedicAI")
 st.caption("A research-supported educational information assistant.")
 
@@ -302,7 +323,7 @@ for message in chat["messages"]:
         with st.chat_message("user"):
             st.markdown(content)
     elif role == "assistant":
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar=LOGO):
             st.markdown(content)
 
 # --------------------------------------------------
@@ -310,18 +331,19 @@ for message in chat["messages"]:
 # --------------------------------------------------
 
 st.divider()
-st.header("Patient Information")
+st.header("Fictional case information")
+st.info("Educational demo only. Use invented case details, never real patient information.")
 
 with st.form("patient_assessment", clear_on_submit=False):
     st.subheader("Personal Information")
 
     dob = st.text_input(
-    "What is your exact date of birth?",
+    "What is the fictional case date of birth?",
     placeholder="MM/DD/YYYY",
     key=f"dob_{active_chat_id}",
 )
 
-    st.caption("For full accuracy please enter your real date of birth.")
+    st.caption("Use an invented date for this demonstration.")
 
     st.divider()
     st.subheader("Symptoms")
@@ -386,7 +408,7 @@ with st.form("patient_assessment", clear_on_submit=False):
     )
 
     submitted = st.form_submit_button(
-        "Save Assessment to This Chat",
+        "Generate educational report",
         use_container_width=True,
         type="primary",
     )
@@ -432,6 +454,7 @@ if submitted:
     else:
         patient_data = {
             "date_of_birth": dob_date.strftime("%m/%d/%Y"),
+            "symptoms": symptoms.strip(),
 "symptom_start_date": (
     symptom_start_date.strftime("%m/%d/%Y")
     if symptom_start_date else "Not provided"
@@ -454,15 +477,17 @@ if submitted:
             title = symptoms.strip().replace("\n", " ")
             update_chat_title(active_chat_id, user_email, title[:60])
 
-        add_message(
-            active_chat_id,
-            user_email,
-            "assistant",
-            "Your questionnaire responses have been saved. You can now ask "
-            "general questions about the information provided. The AI will "
-            "search approved health-information sources, but it cannot diagnose.",
-            "text",
-        )
+        safe_case = {k: v for k, v in patient_data.items() if k != "date_of_birth"}
+        with st.spinner("Researching educational information..."):
+            try:
+                answer = generate_medical_information([{
+                    "role": "user",
+                    "content": "Explain general medical concepts for this fictional case, not a diagnosis: " + json.dumps(safe_case)
+                }], assessment_mode=True)
+                add_message(active_chat_id, user_email, "assistant", answer, "text")
+            except Exception:
+                st.error("Report generation failed. You can retry through the chat.")
+                st.stop()
         st.rerun()
 
 # --------------------------------------------------
@@ -471,6 +496,7 @@ if submitted:
 
 st.divider()
 st.header("Ask the Medical Information Assistant")
+st.warning("MedicAI is not clinically validated. Verify information using the linked sources and consult a qualified healthcare professional. For emergencies, contact local emergency services.")
 st.caption(
     "Ask a general question about symptoms, medical terminology, or "
     "health information. The assistant searches a restricted set of "
@@ -480,14 +506,14 @@ st.caption(
 prompt = st.chat_input("Ask a health-information question...")
 
 if prompt:
-    if prompt:
-        st.success("TEST: Your message was received!")
 
     add_message(active_chat_id, user_email, "user", prompt, "text")
 
     # Reload the chat after saving the latest user message.
     latest_chat = get_chat(active_chat_id, user_email)
-    recent_messages = latest_chat["messages"][-12:]
+    all_messages = latest_chat["messages"]
+    cases = [item for item in all_messages if item["message_type"] == "assessment"]
+    recent_messages = cases[-1:] + [item for item in all_messages if item["message_type"] == "text"][-6:]
 
     history = []
     for item in recent_messages:
@@ -514,7 +540,7 @@ if prompt:
                 "content": item["content"],
             })
 
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar=LOGO):
         with st.spinner("Searching trusted health-information sources..."):
             try:
                 answer = generate_medical_information(history)
