@@ -12,6 +12,7 @@ from database import (
     delete_chat,
 )
 from ai_assessment import generate_medical_information
+from usage_limits import initialize_usage, usage_today, reserve_request, USER_DAILY_LIMIT, GLOBAL_DAILY_LIMIT, MAX_INPUT_CHARS
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -26,6 +27,7 @@ st.set_page_config(
 )
 
 initialize_database()
+initialize_usage()
 
 # --------------------------------------------------
 # STYLING
@@ -224,6 +226,9 @@ with st.sidebar:
     st.image(LOGO, width=64)
     st.title("MedicAI")
     st.caption("Assessment workspace")
+    usage_panel = st.empty()
+    personal, total = usage_today(user_email)
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
 
     if st.button("＋ New Chat", use_container_width=True, type="primary"):
         new_id = create_chat(user_email, "New assessment")
@@ -442,6 +447,8 @@ if submitted:
                 errors.append("Symptom start date must be between 01/01/1900 and today.")
         except ValueError:
             errors.append("Please enter the symptom start date in MM/DD/YYYY format.")
+    if len(symptoms) + len(additional_info) > MAX_INPUT_CHARS:
+        errors.append("Combined symptom details must be 2,000 characters or fewer.")
     if not symptoms.strip():
         errors.append("Please describe your symptoms.")
     if duration == "Select a duration":
@@ -468,6 +475,12 @@ if submitted:
             "additional_information": additional_info.strip(),
         }
 
+        restriction = reserve_request(user_email, "assessment", json.dumps(patient_data, sort_keys=True))
+        if restriction:
+            st.warning(restriction)
+            st.stop()
+        personal, total = usage_today(user_email)
+        usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
         add_message(
             active_chat_id,
             user_email,
@@ -506,10 +519,18 @@ st.caption(
     "recognized health-information sources and displays citations."
 )
 
-prompt = st.chat_input("Ask a health-information question...")
+prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
 
 if prompt:
-
+    if len(prompt) > MAX_INPUT_CHARS:
+        st.warning("Message exceeds 2,000 characters.")
+        st.stop()
+    restriction = reserve_request(user_email, "chat", prompt)
+    if restriction:
+        st.warning(restriction)
+        st.stop()
+    personal, total = usage_today(user_email)
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
     add_message(active_chat_id, user_email, "user", prompt, "text")
 
     # Reload the chat after saving the latest user message.
@@ -561,5 +582,5 @@ if prompt:
                     "Check your API key, internet connection, and API billing. "
                     "No AI answer was saved."
                 )
-                st.caption(f"Technical detail: {type(error).__name__}: {error}")
+                st.caption(f"Error category: {type(error).__name__}")
 
