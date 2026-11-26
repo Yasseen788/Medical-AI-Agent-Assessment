@@ -228,7 +228,7 @@ with st.sidebar:
     st.caption("Assessment workspace")
     usage_panel = st.empty()
     personal, total = usage_today(user_email)
-    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
 
     if st.button("＋ New Chat", use_container_width=True, type="primary"):
         new_id = create_chat(user_email, "New assessment")
@@ -480,7 +480,7 @@ if submitted:
             st.warning(restriction)
             st.stop()
         personal, total = usage_today(user_email)
-        usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
+        usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
         add_message(
             active_chat_id,
             user_email,
@@ -530,7 +530,7 @@ if prompt:
         st.warning(restriction)
         st.stop()
     personal, total = usage_today(user_email)
-    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (UTC)")
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
     add_message(active_chat_id, user_email, "user", prompt, "text")
 
     # Reload the chat after saving the latest user message.

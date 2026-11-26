@@ -1,6 +1,9 @@
 import hashlib
 import time
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+EASTERN = ZoneInfo('America/Toronto')
 from database import get_connection
 
 USER_DAILY_LIMIT = 10
@@ -24,17 +27,17 @@ def counts(conn, owner, day):
 
 def usage_today(owner):
     with get_connection() as conn:
-        return counts(conn, owner, datetime.now(timezone.utc).date().isoformat())
+        return counts(conn, owner, datetime.now(EASTERN).date().isoformat())
 
 def reserve_request(owner, kind, payload):
     fingerprint = hashlib.sha256((kind + ":" + " ".join(payload.casefold().split())).encode()).hexdigest()
     with get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         now = time.time()
-        day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+        day = datetime.fromtimestamp(now, EASTERN).date().isoformat()
         personal, total = counts(conn, owner, day)
         if personal >= USER_DAILY_LIMIT or total >= GLOBAL_DAILY_LIMIT:
-            return "Daily request limit reached. Resets at midnight UTC."
+            return "Daily request limit reached. Resets at midnight Eastern Time."
         if conn.execute("SELECT 1 FROM api_requests WHERE owner_email=? AND fingerprint=? AND requested_at>? LIMIT 1", (owner, fingerprint, now-DUPLICATE_SECONDS)).fetchone():
             return "Duplicate request blocked for two minutes."
         last = conn.execute("SELECT MAX(requested_at) FROM api_requests WHERE owner_email=?", (owner,)).fetchone()[0]
