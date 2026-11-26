@@ -1,0 +1,8 @@
+
+[theme]
+base = "dark"
+primaryColor = "#55B8C7"
+backgroundColor = "#0B1420"
+secondaryBackgroundColor = "#142334"
+textColor = "#FFFFFF"
+font = "Varela Round"

@@ -1,0 +1,536 @@
+import json
+import streamlit as st
+from datetime import date, datetime
+from database import (
+    initialize_database,
+    create_chat,
+    list_chats,
+    get_chat,
+    add_message,
+    update_chat_title,
+)
+from ai_assessment import generate_medical_information
+
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
+st.set_page_config(
+    page_title="Medical AI Assessment",
+    page_icon=None,
+    layout="wide",
+)
+
+initialize_database()
+
+# --------------------------------------------------
+# STYLING
+# --------------------------------------------------
+
+st.markdown(
+    """
+    <style>
+  
+/* Main page */
+.stApp {
+    color: var(--text-color);
+}
+
+.block-container {
+    padding-top: 2rem;
+    max-width: 1180px;
+}
+
+/* Glass-style buttons */
+.stButton > button {
+    background: rgba(120, 150, 170, 0.10) !important;
+    color: var(--text-color) !important;
+    border: 1px solid rgba(150, 180, 200, 0.25) !important;
+    border-radius: 12px !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+    transition: all 0.25s ease;
+}
+
+.stButton > button:hover {
+    border-color: var(--primary-color) !important;
+    background: rgba(85, 184, 199, 0.15) !important;
+    transform: translateY(-2px);
+    box-shadow: 0 7px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* Dashboard hero */
+.hero-panel {
+    border: 1px solid rgba(150, 180, 200, 0.2);
+    border-radius: 22px;
+    padding: 30px;
+    background: linear-gradient(
+        135deg,
+        rgba(85, 184, 199, 0.16),
+        rgba(100, 130, 180, 0.08)
+    );
+    margin-bottom: 22px;
+    color: var(--text-color);
+}
+
+.hero-title {
+    color: var(--text-color);
+    font-size: 2.8rem;
+    font-weight: 750;
+    line-height: 1.1;
+}
+
+.hero-subtitle {
+    color: var(--text-color);
+    opacity: 0.8;
+}
+
+/* Feature cards */
+.feature-card {
+    background: var(--secondary-background-color);
+    color: var(--text-color);
+    border: 1px solid rgba(150, 180, 200, 0.2);
+    border-radius: 16px;
+    padding: 18px;
+}
+
+/* Google icon */
+.google-g {
+    font-family: Arial, sans-serif;
+    font-size: 2.2rem;
+    font-weight: bold;
+    background: conic-gradient(
+        #4285F4 0deg 90deg,
+        #34A853 90deg 180deg,
+        #FBBC05 180deg 250deg,
+        #EA4335 250deg 310deg,
+        #4285F4 310deg 360deg
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Slow greeting animation */
+.login-greeting {
+    opacity: 0;
+    transform: translateY(12px);
+    animation: greetingFade 2.5s ease-out 0.3s forwards;
+    text-align: center;
+    color: var(--text-color);
+    padding: 12px 8px 18px;
+}
+
+@keyframes greetingFade {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-greeting {
+        animation: none;
+        opacity: 1;
+        transform: none;
+    }
+}
+
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --------------------------------------------------
+# GOOGLE AUTHENTICATION
+# --------------------------------------------------
+
+if "auth" not in st.secrets:
+    st.title("Medical AI Assessment")
+    st.error(
+        "Google sign-in is not configured. Follow README.md to create "
+        ".streamlit/secrets.toml before launching the application."
+    )
+    st.stop()
+
+try:
+    logged_in = st.user.is_logged_in
+except Exception:
+    logged_in = False
+
+if not logged_in:
+    st.title("MedicAI")
+    st.write("Sign in with Google to access your saved conversations.")
+    st.button(
+        "Sign in with Google",
+        on_click=st.login,
+        use_container_width=True,
+        type="primary",
+    )
+    st.stop()
+
+user_email = str(st.user.get("email", "")).strip().lower()
+display_name = str(st.user.get("name", "User"))
+
+if not user_email:
+    st.error("Google did not provide an email address. Please sign in again.")
+    st.stop()
+
+# --------------------------------------------------
+# WELCOME POPUP
+# --------------------------------------------------
+
+@st.dialog("Welcome", width="small")
+def welcome_dialog():
+    st.markdown(
+        """
+        <div class="welcome-copy">
+            <h2>Welcome to MedicAI</h2>
+            <p>Start a new assessment or return to a previous conversation.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("Continue", use_container_width=True, type="primary"):
+        st.session_state["welcome_shown"] = True
+        st.rerun()
+
+if "welcome_shown" not in st.session_state:
+    welcome_dialog()
+    st.stop()
+
+# --------------------------------------------------
+# SESSION STATE AND SIDEBAR
+# --------------------------------------------------
+
+if "active_chat_id" not in st.session_state:
+    st.session_state["active_chat_id"] = None
+
+with st.sidebar:
+    st.title("MedicAI")
+    st.caption("Assessment workspace")
+
+    if st.button("＋ New Chat", use_container_width=True, type="primary"):
+        new_id = create_chat(user_email, "New assessment")
+        st.session_state["active_chat_id"] = new_id
+        st.rerun()
+
+    st.divider()
+    st.subheader("Previous Chats")
+
+    for old_chat in list_chats(user_email):
+        chat_id = old_chat["id"]
+        label = old_chat["title"] or "Untitled assessment"
+        if len(label) > 32:
+            label = label[:29] + "..."
+        if st.button(
+            label,
+            key=f"open_chat_{chat_id}",
+            use_container_width=True,
+        ):
+            st.session_state["active_chat_id"] = chat_id
+            st.rerun()
+
+    st.divider()
+    st.caption(f"Signed in as {display_name}")
+    st.caption(user_email)
+    if st.button("Sign out", use_container_width=True):
+        st.logout()
+
+# --------------------------------------------------
+# LOAD ACTIVE CHAT
+# --------------------------------------------------
+
+active_chat_id = st.session_state["active_chat_id"]
+if active_chat_id is None:
+    existing = list_chats(user_email)
+    if existing:
+        active_chat_id = existing[0]["id"]
+    else:
+        active_chat_id = create_chat(user_email, "New assessment")
+    st.session_state["active_chat_id"] = active_chat_id
+
+chat = get_chat(active_chat_id, user_email)
+if chat is None:
+    st.session_state["active_chat_id"] = None
+    st.rerun()
+
+# --------------------------------------------------
+# MAIN PAGE AND SAFETY NOTICE
+# --------------------------------------------------
+
+st.title("MedicAI")
+st.caption("A research-supported educational information assistant.")
+
+st.warning(
+    "Development prototype only. This is not a medical professional, "
+    "diagnostic tool, or emergency service. It cannot confirm a diagnosis "
+    "or recommend individualized treatment. If you think someone may be "
+    "experiencing an emergency, contact local emergency services."
+)
+
+# --------------------------------------------------
+# DISPLAY SAVED CONVERSATION
+# --------------------------------------------------
+
+for message in chat["messages"]:
+    role = message["role"]
+    content = message["content"]
+    message_type = message["message_type"]
+
+    if message_type == "assessment":
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError:
+            data = {}
+
+        with st.chat_message("user"):
+            st.markdown("**Submitted patient assessment**")
+            st.write("**Date of Birth:**", data.get("date_of_birth", "Not provided"))
+            st.write("**Symptoms:**", data.get("symptoms", "Not provided"))
+            st.write("**First Appearance of Symptoms:**", data.get("symptom_start_date", "Not provided"))
+            st.write("**Symptom Duration:**", data.get("symptom_duration", "Not provided"))
+            st.write("**Frequency:**", data.get("symptom_frequency", "Not provided"))
+            st.write("**Symptom Progression:**", data.get("symptom_progression", "Not provided"))
+            st.write("**Additional Information:**", data.get("additional_information") or "None provided")
+    elif role == "user":
+        with st.chat_message("user"):
+            st.markdown(content)
+    elif role == "assistant":
+        with st.chat_message("assistant"):
+            st.markdown(content)
+
+# --------------------------------------------------
+# PATIENT QUESTIONNAIRE
+# --------------------------------------------------
+
+st.divider()
+st.header("Patient Information")
+
+with st.form("patient_assessment", clear_on_submit=False):
+    st.subheader("Personal Information")
+
+    dob = st.text_input(
+    "What is your exact date of birth?",
+    placeholder="MM/DD/YYYY",
+    key=f"dob_{active_chat_id}",
+)
+
+    st.caption("For full accuracy please enter your real date of birth.")
+
+    st.divider()
+    st.subheader("Symptoms")
+
+    symptoms = st.text_area(
+        "What symptoms are you currently experiencing?",
+        placeholder=(
+            "Describe your symptoms, including what you feel "
+            "and which parts of your body are affected."
+        ),
+        key=f"symptoms_{active_chat_id}",
+    )
+
+    symptom_start = st.text_input(
+    "When did you first start experiencing these symptoms?",
+    placeholder="MM/DD/YYYY",
+    key=f"symptom_start_{active_chat_id}",
+)
+
+    duration = st.selectbox(
+        "How long have you been experiencing these symptoms?",
+        [
+            "Select a duration", "Less than 24 hours", "1–3 days",
+            "4–7 days", "1–2 weeks", "2–4 weeks", "1–2 months",
+            "2–3 months", "3–6 months", "6–12 months",
+            "1–2 years", "More than 2 years",
+        ],
+        key=f"duration_{active_chat_id}",
+    )
+
+    frequency = st.selectbox(
+        "How frequently do these symptoms occur?",
+        [
+            "Select a frequency", "Constantly", "Several times a day",
+            "Once a day", "Several times a week", "Once a week",
+            "Occasionally", "Other / Unsure",
+        ],
+        key=f"frequency_{active_chat_id}",
+    )
+
+    progression = st.selectbox(
+        "How have your symptoms changed since they first appeared?",
+        [
+            "Select an option", "They have become worse",
+            "They have become less severe",
+            "They have remained relatively consistent",
+            "They come and go", "They have changed over time", "Unsure",
+        ],
+        key=f"progression_{active_chat_id}",
+    )
+
+    st.divider()
+    st.subheader("Additional Information")
+
+    additional_info = st.text_area(
+        "Is there anything else you think is important?",
+        placeholder=(
+            "Mention other relevant information, such as previous illnesses, "
+            "recent changes, or other observations."
+        ),
+        key=f"additional_{active_chat_id}",
+    )
+
+    submitted = st.form_submit_button(
+        "Save Assessment to This Chat",
+        use_container_width=True,
+        type="primary",
+    )
+
+if submitted:
+    errors = []
+
+    dob_date = None
+    symptom_start_date = None
+
+    # Validate date of birth
+    try:
+        dob_date = datetime.strptime(dob.strip(), "%m/%d/%Y").date()
+
+        if dob_date < date(1900, 1, 1) or dob_date > date.today():
+            errors.append("Date of birth must be between 01/01/1900 and today.")
+    except ValueError:
+        errors.append("Please enter your date of birth in MM/DD/YYYY format.")
+
+    # Validate symptom start date if provided
+    if symptom_start.strip():
+        try:
+            symptom_start_date = datetime.strptime(
+                symptom_start.strip(), "%m/%d/%Y"
+            ).date()
+
+            if symptom_start_date < date(1900, 1, 1) or symptom_start_date > date.today():
+                errors.append("Symptom start date must be between 01/01/1900 and today.")
+        except ValueError:
+            errors.append("Please enter the symptom start date in MM/DD/YYYY format.")
+    if not symptoms.strip():
+        errors.append("Please describe your symptoms.")
+    if duration == "Select a duration":
+        errors.append("Please select how long you have had your symptoms.")
+    if frequency == "Select a frequency":
+        errors.append("Please select how frequently your symptoms occur.")
+    if progression == "Select an option":
+        errors.append("Please describe how your symptoms have changed.")
+
+    if errors:
+        for error in errors:
+            st.error(error)
+    else:
+        patient_data = {
+            "date_of_birth": dob_date.strftime("%m/%d/%Y"),
+"symptom_start_date": (
+    symptom_start_date.strftime("%m/%d/%Y")
+    if symptom_start_date else "Not provided"
+),
+            "symptom_duration": duration,
+            "symptom_frequency": frequency,
+            "symptom_progression": progression,
+            "additional_information": additional_info.strip(),
+        }
+
+        add_message(
+            active_chat_id,
+            user_email,
+            "user",
+            json.dumps(patient_data),
+            "assessment",
+        )
+
+        if chat["title"] == "New assessment":
+            title = symptoms.strip().replace("\n", " ")
+            update_chat_title(active_chat_id, user_email, title[:60])
+
+        add_message(
+            active_chat_id,
+            user_email,
+            "assistant",
+            "Your questionnaire responses have been saved. You can now ask "
+            "general questions about the information provided. The AI will "
+            "search approved health-information sources, but it cannot diagnose.",
+            "text",
+        )
+        st.rerun()
+
+# --------------------------------------------------
+# AI CHAT WITH LIVE WEB SEARCH
+# --------------------------------------------------
+
+st.divider()
+st.header("Ask the Medical Information Assistant")
+st.caption(
+    "Ask a general question about symptoms, medical terminology, or "
+    "health information. The assistant searches a restricted set of "
+    "recognized health-information sources and displays citations."
+)
+
+prompt = st.chat_input("Ask a health-information question...")
+
+if prompt:
+    if prompt:
+        st.success("TEST: Your message was received!")
+
+    add_message(active_chat_id, user_email, "user", prompt, "text")
+
+    # Reload the chat after saving the latest user message.
+    latest_chat = get_chat(active_chat_id, user_email)
+    recent_messages = latest_chat["messages"][-12:]
+
+    history = []
+    for item in recent_messages:
+        if item["message_type"] == "assessment":
+            try:
+                assessment = json.loads(item["content"])
+            except json.JSONDecodeError:
+                continue
+
+            # Do not send the exact date of birth to the AI service.
+            safe_assessment = {
+                key: value
+                for key, value in assessment.items()
+                if key != "date_of_birth"
+            }
+            history.append({
+                "role": "user",
+                "content": "Questionnaire information (date of birth excluded): "
+                           + json.dumps(safe_assessment),
+            })
+        elif item["message_type"] == "text":
+            history.append({
+                "role": item["role"],
+                "content": item["content"],
+            })
+
+    with st.chat_message("assistant"):
+        with st.spinner("Searching trusted health-information sources..."):
+            try:
+                answer = generate_medical_information(history)
+                st.markdown(answer)
+                add_message(
+                    active_chat_id,
+                    user_email,
+                    "assistant",
+                    answer,
+                    "text",
+                )
+            except Exception as error:
+                st.error(
+                    "The assistant could not complete the web-supported response. "
+                    "Check your API key, internet connection, and API billing. "
+                    "No AI answer was saved."
+                )
+                st.caption(f"Technical detail: {type(error).__name__}: {error}")
+
