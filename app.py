@@ -192,11 +192,14 @@ if not user_email:
 
 @st.dialog("Welcome", width="small")
 def welcome_dialog():
-    st.image(LOGO, width=64)
+    left, center, right = st.columns([2, 1, 2])
+    with center:
+        st.image(LOGO, width=64)
     st.markdown(
         """
         <div class="login-greeting">
-            <h2>Welcome to MedicAI</h2>
+            <h1 style="text-align:center; font-size:3rem; margin:0;">Hello!</h1>
+            <h2 style="text-align:center;">Welcome to MedicAI</h2>
             <p>Start a new assessment or return to a previous conversation.</p>
         </div>
         """,
@@ -207,8 +210,8 @@ def welcome_dialog():
         st.rerun()
 
 if "welcome_shown" not in st.session_state:
+    st.session_state["welcome_shown"] = True
     welcome_dialog()
-    st.stop()
 
 # --------------------------------------------------
 # SESSION STATE AND SIDEBAR
