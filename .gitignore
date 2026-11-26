@@ -5,3 +5,13 @@ __pycache__/
 venv/
 .venv/
 database/*.db
+
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite3-wal
+*.sqlite3-shm
+.DS_Store
