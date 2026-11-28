@@ -351,7 +351,7 @@ st.divider()
 st.header("Fictional case information")
 st.info("Educational demo only. Use invented case details, never real patient information. Chats are deleted after 30 days of inactivity when the app runs.")
 
-with st.form("patient_assessment", clear_on_submit=False):
+with st.container():
     st.subheader("Personal Information")
 
     dob = st.text_input(
@@ -395,8 +395,8 @@ with st.form("patient_assessment", clear_on_submit=False):
         "How frequently do these symptoms occur?",
         [
             "Select a frequency", "Constantly", "Several times a day",
-            "Once a day", "Several times a week", "Once a week",
-            "Occasionally", "Other / Unsure",
+            "Once a day", "Several times a week",
+            "Occasionally", "Irregularly",
         ],
         key=f"frequency_{active_chat_id}",
     )
@@ -413,6 +413,34 @@ with st.form("patient_assessment", clear_on_submit=False):
     )
 
     st.divider()
+    st.subheader("Systematic Review")
+    st.caption("Select relevant body systems for the invented case.")
+    systems = {}
+    for label in ("Respiratory", "Cardiovascular", "Gastrointestinal", "Neurological", "Musculoskeletal", "Dermatological", "Systemic", "Urinary", "Eyes, ears, nose and throat", "Other"):
+        if st.checkbox(label, key=f"system_{label}_{active_chat_id}"):
+            systems[label] = st.text_area(f"Describe {label.lower()} symptoms", key=f"system_details_{label}_{active_chat_id}", max_chars=500)
+
+    st.divider()
+    st.subheader("Contextual and Environmental Factors")
+    exposures = {}
+    for label in ("Recent travel", "Contact with someone who was sick", "Animal or insect exposure", "Environmental changes", "Changes in daily routine", "Recent dietary changes", "Other relevant exposure"):
+        if st.checkbox(label, key=f"exposure_{label}_{active_chat_id}"):
+            exposures[label] = st.text_area("Provide details", key=f"exposure_details_{label}_{active_chat_id}", max_chars=500)
+
+    st.divider()
+    st.subheader("Medical History")
+    st.caption("All fields are optional. Use invented case details only.")
+    medical_history = {}
+    for field, question in (
+        ("conditions", "Do you have any pre-existing medical conditions?"),
+        ("previous_illnesses", "Have you experienced any previous illnesses or undergone surgery?"),
+        ("allergies", "Do you have any known allergies?"),
+        ("medications", "Are you currently taking any medications?"),
+        ("family_history", "Is there a family history of any medical conditions?"),
+    ):
+        medical_history[field] = st.text_area(question, key=f"history_{field}_{active_chat_id}", max_chars=500)
+
+    st.divider()
     st.subheader("Additional Information")
 
     additional_info = st.text_area(
@@ -424,7 +452,7 @@ with st.form("patient_assessment", clear_on_submit=False):
         key=f"additional_{active_chat_id}",
     )
 
-    submitted = st.form_submit_button(
+    submitted = st.button(
         "Generate educational report",
         use_container_width=True,
         type="primary",
@@ -456,9 +484,10 @@ if submitted:
                 errors.append("Symptom start date must be between 01/01/1900 and today.")
         except ValueError:
             errors.append("Please enter the symptom start date in MM/DD/YYYY format.")
-    if len(symptoms) + len(additional_info) > MAX_INPUT_CHARS:
+    all_details = "\n".join([symptoms, additional_info, *systems.values(), *exposures.values(), *medical_history.values()])
+    if len(all_details) > MAX_INPUT_CHARS:
         errors.append("Combined symptom details must be 2,000 characters or fewer.")
-    if contains_identifier(symptoms + '\n' + additional_info):
+    if contains_identifier(all_details):
         errors.append('Remove personal identifiers and use invented case details only.')
     if not symptoms.strip():
         errors.append("Please describe your symptoms.")
@@ -484,6 +513,9 @@ if submitted:
             "symptom_frequency": frequency,
             "symptom_progression": progression,
             "additional_information": additional_info.strip(),
+            "systematic_review": systems,
+            "environmental_factors": exposures,
+            "medical_history": medical_history,
         }
 
         restriction = reserve_request(user_email, "assessment", json.dumps(patient_data, sort_keys=True))
