@@ -1,4 +1,7 @@
 import os
+import threading
+from functools import wraps
+from urllib.parse import urlsplit
 import streamlit as st
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -113,6 +116,29 @@ def _get_model():
     return model or os.getenv("OPENAI_MODEL", "gpt-5.4")
 
 
+_slots = threading.BoundedSemaphore(3)
+
+def limit_concurrency(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not _slots.acquire(blocking=False):
+            raise RuntimeError("Service busy")
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _slots.release()
+    return wrapped
+
+def approved_url(url):
+    try:
+        p = urlsplit(url)
+        host = p.hostname or ""
+        return (p.scheme == "https" and not p.username and not p.password
+                and not any(c.isspace() or c in "<>[]()" for c in url)
+                and any(host == d or host.endswith("." + d) for d in TRUSTED_DOMAINS))
+    except (TypeError, ValueError):
+        return False
+
 def _extract_citations(response):
     citations = []
     seen = set()
@@ -124,7 +150,7 @@ def _extract_citations(response):
                 for annotation in getattr(content_item, "annotations", []) or []:
                     url = getattr(annotation, "url", None)
                     title = getattr(annotation, "title", None) or url
-                    if url and url not in seen:
+                    if url and approved_url(url) and url not in seen:
                         seen.add(url)
                         citations.append((title, url))
 
@@ -134,13 +160,14 @@ def _extract_citations(response):
             for source in getattr(action, "sources", []) or []:
                 url = getattr(source, "url", None)
                 title = getattr(source, "title", None) or url
-                if url and url not in seen:
+                if url and approved_url(url) and url not in seen:
                     seen.add(url)
                     citations.append((title, url))
 
     return citations
 
 
+@limit_concurrency
 def generate_medical_information(history, assessment_mode=False):
     api_key = _get_api_key()
     if not api_key:
@@ -183,6 +210,6 @@ def generate_medical_information(history, assessment_mode=False):
     if citations:
         answer += "\n\n**Sources consulted**\n"
         for title, url in citations[:8]:
-            answer += f"\n- [{title}]({url})"
+            answer += f"\n- <{url}>"
 
     return answer
