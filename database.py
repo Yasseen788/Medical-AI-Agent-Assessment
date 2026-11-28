@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 DB_PATH = Path(__file__).parent / "database" / "chats.db"
 
@@ -10,6 +10,8 @@ def get_connection():
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA secure_delete = ON")
+    DB_PATH.chmod(0o600)
     return connection
 
 
@@ -46,6 +48,12 @@ def initialize_database():
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id)"
         )
+
+
+def purge_expired_chats():
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    with get_connection() as conn:
+        conn.execute("DELETE FROM chats WHERE updated_at < ?", (cutoff,))
 
 
 def create_chat(owner_email, title="New assessment"):

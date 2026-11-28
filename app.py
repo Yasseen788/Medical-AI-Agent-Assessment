@@ -4,6 +4,7 @@ import streamlit as st
 from datetime import date, datetime
 from database import (
     initialize_database,
+    purge_expired_chats,
     create_chat,
     list_chats,
     get_chat,
@@ -27,6 +28,7 @@ st.set_page_config(
 )
 
 initialize_database()
+purge_expired_chats()
 initialize_usage()
 
 # --------------------------------------------------
@@ -320,7 +322,7 @@ for message in chat["messages"]:
 
         with st.chat_message("user"):
             st.markdown("**Submitted patient assessment**")
-            st.write("**Date of Birth:**", data.get("date_of_birth", "Not provided"))
+            st.write("**Fictional age:**", data.get("age", "Not provided"))
             st.write("**Symptoms:**", data.get("symptoms", "Not provided"))
             st.write("**First Appearance of Symptoms:**", data.get("symptom_start_date", "Not provided"))
             st.write("**Symptom Duration:**", data.get("symptom_duration", "Not provided"))
@@ -340,7 +342,7 @@ for message in chat["messages"]:
 
 st.divider()
 st.header("Fictional case information")
-st.info("Educational demo only. Use invented case details, never real patient information.")
+st.info("Educational demo only. Use invented case details, never real patient information. Chats are deleted after 30 days of inactivity when the app runs.")
 
 with st.form("patient_assessment", clear_on_submit=False):
     st.subheader("Personal Information")
@@ -463,7 +465,7 @@ if submitted:
             st.error(error)
     else:
         patient_data = {
-            "date_of_birth": dob_date.strftime("%m/%d/%Y"),
+            "age": date.today().year - dob_date.year - ((date.today().month, date.today().day) < (dob_date.month, dob_date.day)),
             "symptoms": symptoms.strip(),
 "symptom_start_date": (
     symptom_start_date.strftime("%m/%d/%Y")
