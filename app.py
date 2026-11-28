@@ -53,6 +53,7 @@ st.markdown(
 
 .block-container {
     padding-top: 4.5rem;
+    padding-bottom: 1rem;
     max-width: 1180px;
 }
 
@@ -562,8 +563,7 @@ st.caption(
     "recognized health-information sources and displays citations."
 )
 
-with st.container():
-    prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
+prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
 
 if prompt:
     if contains_identifier(prompt):
