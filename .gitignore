@@ -1,12 +1,11 @@
+venv/
+.venv/
 .env
+.env.*
+!.env.example
 .streamlit/secrets.toml
 __pycache__/
 *.pyc
-venv/
-.venv/
-database/*.db
-
-!.env.example
 *.db
 *.sqlite
 *.sqlite3
