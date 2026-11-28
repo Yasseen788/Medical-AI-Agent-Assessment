@@ -404,10 +404,10 @@ with st.container():
     progression = st.selectbox(
         "How have your symptoms changed since they first appeared?",
         [
-            "Select an option", "They have become worse",
-            "They have become less severe",
-            "They have remained relatively consistent",
-            "They come and go", "They have changed over time", "Unsure",
+            "Select an option", "They've become worse",
+            "They've become less severe",
+            "They've remained relatively consistent",
+            "They come and go", "Unsure",
         ],
         key=f"progression_{active_chat_id}",
     )
