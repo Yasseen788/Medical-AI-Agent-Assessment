@@ -1,4 +1,5 @@
 import json
+from privacy_checks import contains_identifier
 from pathlib import Path
 import streamlit as st
 from datetime import date, datetime
@@ -451,6 +452,8 @@ if submitted:
             errors.append("Please enter the symptom start date in MM/DD/YYYY format.")
     if len(symptoms) + len(additional_info) > MAX_INPUT_CHARS:
         errors.append("Combined symptom details must be 2,000 characters or fewer.")
+    if contains_identifier(symptoms + '\n' + additional_info):
+        errors.append('Remove personal identifiers and use invented case details only.')
     if not symptoms.strip():
         errors.append("Please describe your symptoms.")
     if duration == "Select a duration":
@@ -524,6 +527,9 @@ st.caption(
 prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
 
 if prompt:
+    if contains_identifier(prompt):
+        st.warning('Remove personal identifiers before submitting.')
+        st.stop()
     if len(prompt) > MAX_INPUT_CHARS:
         st.warning("Message exceeds 2,000 characters.")
         st.stop()
