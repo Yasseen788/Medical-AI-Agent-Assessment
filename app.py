@@ -1,9 +1,12 @@
 import json
+from privacy_checks import contains_identifier
 from pathlib import Path
 import streamlit as st
 from datetime import date, datetime
 from database import (
     initialize_database,
+    migrate_legacy_content,
+    purge_expired_chats,
     create_chat,
     list_chats,
     get_chat,
@@ -12,6 +15,7 @@ from database import (
     delete_chat,
 )
 from ai_assessment import generate_medical_information
+from usage_limits import initialize_usage, usage_today, reserve_request, USER_DAILY_LIMIT, GLOBAL_DAILY_LIMIT, MAX_INPUT_CHARS
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -25,7 +29,14 @@ st.set_page_config(
     layout="wide",
 )
 
-initialize_database()
+try:
+    initialize_database()
+    migrate_legacy_content()
+except Exception:
+    st.error('Database encryption setup or access failed. Check the private encryption configuration.')
+    st.stop()
+purge_expired_chats()
+initialize_usage()
 
 # --------------------------------------------------
 # STYLING
@@ -224,6 +235,9 @@ with st.sidebar:
     st.image(LOGO, width=64)
     st.title("MedicAI")
     st.caption("Assessment workspace")
+    usage_panel = st.empty()
+    personal, total = usage_today(user_email)
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
 
     if st.button("＋ New Chat", use_container_width=True, type="primary"):
         new_id = create_chat(user_email, "New assessment")
@@ -315,7 +329,7 @@ for message in chat["messages"]:
 
         with st.chat_message("user"):
             st.markdown("**Submitted patient assessment**")
-            st.write("**Date of Birth:**", data.get("date_of_birth", "Not provided"))
+            st.write("**Fictional age:**", data.get("age", "Not provided"))
             st.write("**Symptoms:**", data.get("symptoms", "Not provided"))
             st.write("**First Appearance of Symptoms:**", data.get("symptom_start_date", "Not provided"))
             st.write("**Symptom Duration:**", data.get("symptom_duration", "Not provided"))
@@ -335,7 +349,7 @@ for message in chat["messages"]:
 
 st.divider()
 st.header("Fictional case information")
-st.info("Educational demo only. Use invented case details, never real patient information.")
+st.info("Educational demo only. Use invented case details, never real patient information. Chats are deleted after 30 days of inactivity when the app runs.")
 
 with st.form("patient_assessment", clear_on_submit=False):
     st.subheader("Personal Information")
@@ -442,6 +456,10 @@ if submitted:
                 errors.append("Symptom start date must be between 01/01/1900 and today.")
         except ValueError:
             errors.append("Please enter the symptom start date in MM/DD/YYYY format.")
+    if len(symptoms) + len(additional_info) > MAX_INPUT_CHARS:
+        errors.append("Combined symptom details must be 2,000 characters or fewer.")
+    if contains_identifier(symptoms + '\n' + additional_info):
+        errors.append('Remove personal identifiers and use invented case details only.')
     if not symptoms.strip():
         errors.append("Please describe your symptoms.")
     if duration == "Select a duration":
@@ -456,7 +474,7 @@ if submitted:
             st.error(error)
     else:
         patient_data = {
-            "date_of_birth": dob_date.strftime("%m/%d/%Y"),
+            "age": date.today().year - dob_date.year - ((date.today().month, date.today().day) < (dob_date.month, dob_date.day)),
             "symptoms": symptoms.strip(),
 "symptom_start_date": (
     symptom_start_date.strftime("%m/%d/%Y")
@@ -468,6 +486,12 @@ if submitted:
             "additional_information": additional_info.strip(),
         }
 
+        restriction = reserve_request(user_email, "assessment", json.dumps(patient_data, sort_keys=True))
+        if restriction:
+            st.warning(restriction)
+            st.stop()
+        personal, total = usage_today(user_email)
+        usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
         add_message(
             active_chat_id,
             user_email,
@@ -506,10 +530,21 @@ st.caption(
     "recognized health-information sources and displays citations."
 )
 
-prompt = st.chat_input("Ask a health-information question...")
+prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
 
 if prompt:
-
+    if contains_identifier(prompt):
+        st.warning('Remove personal identifiers before submitting.')
+        st.stop()
+    if len(prompt) > MAX_INPUT_CHARS:
+        st.warning("Message exceeds 2,000 characters.")
+        st.stop()
+    restriction = reserve_request(user_email, "chat", prompt)
+    if restriction:
+        st.warning(restriction)
+        st.stop()
+    personal, total = usage_today(user_email)
+    usage_panel.caption(f"Daily requests: {personal}/{USER_DAILY_LIMIT} | App: {total}/{GLOBAL_DAILY_LIMIT} (resets midnight ET)")
     add_message(active_chat_id, user_email, "user", prompt, "text")
 
     # Reload the chat after saving the latest user message.
@@ -561,5 +596,5 @@ if prompt:
                     "Check your API key, internet connection, and API billing. "
                     "No AI answer was saved."
                 )
-                st.caption(f"Technical detail: {type(error).__name__}: {error}")
+                st.caption(f"Error category: {type(error).__name__}")
 
