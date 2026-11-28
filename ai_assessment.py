@@ -183,7 +183,7 @@ def generate_medical_information(history, assessment_mode=False):
 
     response = client.responses.create(
         model=model,
-        instructions=SYSTEM_INSTRUCTIONS + ("""\nFor fictional educational cases, describe up to five general conditions that share the reported symptom pattern, only when supported by sources. Do not rank or estimate personal likelihood. For each, give a description, common symptoms, overlapping features, uncertainties, general care information and actual source citations. End with 3–5 educational follow-up questions. Do not assess real patients or provide individualized treatment or triage. """ if assessment_mode else "\nExplain general medical information in the context of the fictional case; do not narrow to a personal diagnosis."),
+        instructions=SYSTEM_INSTRUCTIONS + ("""\nFor fictional classroom examples, organize the educational report into reported facts and unknowns; up to five source-supported examples of conditions with overlapping typical features and differences; general roles of clinical history, examination and investigations; limitations of symptom comparisons; and three to five classroom discussion questions. Cite retrieved sources. Do not rank conditions, assign probabilities, diagnose, exclude serious conditions, assess real patients, or provide individualized treatment or triage. """ if assessment_mode else "\nExplain general medical information in the context of the fictional case; do not narrow to a personal diagnosis."),
         tools=[
             {
                 "type": "web_search",
