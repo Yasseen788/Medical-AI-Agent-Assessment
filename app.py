@@ -57,6 +57,11 @@ st.markdown(
     max-width: 1180px;
 }
 
+/* Avoid browser scroll anchoring when the pinned composer mounts. */
+[data-testid="stMain"], [data-testid="stMainBlockContainer"] {
+    overflow-anchor: none;
+}
+
 /* Glass-style buttons */
 .stButton > button {
     background: rgba(120, 150, 170, 0.10) !important;
