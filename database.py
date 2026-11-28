@@ -1,4 +1,24 @@
 import sqlite3
+import os
+from cryptography.fernet import Fernet
+from dotenv import load_dotenv
+
+load_dotenv()
+
+def _cipher():
+    key = os.getenv('MEDICAI_DATA_KEY')
+    if not key:
+        raise RuntimeError('Missing database encryption configuration')
+    return Fernet(key.encode('ascii'))
+
+def _encrypt(value):
+    return 'enc:v1:' + _cipher().encrypt(value.encode('utf-8')).decode('ascii')
+
+def _decrypt(value):
+    if not value.startswith('enc:v1:'):
+        raise RuntimeError('Unencrypted legacy data requires migration')
+    return _cipher().decrypt(value[7:].encode('ascii')).decode('utf-8')
+
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
@@ -20,6 +40,7 @@ def now_utc():
 
 
 def initialize_database():
+    _cipher()
     with get_connection() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS chats (
@@ -50,6 +71,18 @@ def initialize_database():
         )
 
 
+def migrate_legacy_content():
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for table, field in (("chats", "title"), ("messages", "content")):
+            for row in conn.execute(f"SELECT id, {field} FROM {table}").fetchall():
+                value = row[field]
+                if not value.startswith("enc:v1:"):
+                    conn.execute(f"UPDATE {table} SET {field}=? WHERE id=?", (_encrypt(value), row["id"]))
+                else:
+                    _decrypt(value)
+
+
 def purge_expired_chats():
     cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     with get_connection() as conn:
@@ -62,7 +95,7 @@ def create_chat(owner_email, title="New assessment"):
         cursor = conn.execute(
             """INSERT INTO chats (owner_email, title, created_at, updated_at)
                VALUES (?, ?, ?, ?)""",
-            (owner_email, title, timestamp, timestamp),
+            (owner_email, _encrypt(title), timestamp, timestamp),
         )
         return cursor.lastrowid
 
@@ -74,7 +107,7 @@ def list_chats(owner_email):
                WHERE owner_email = ? ORDER BY updated_at DESC""",
             (owner_email,),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [dict(row, title=_decrypt(row["title"])) for row in rows]
 
 
 def get_chat(chat_id, owner_email):
@@ -93,8 +126,8 @@ def get_chat(chat_id, owner_email):
             (chat_id, owner_email),
         ).fetchall()
 
-        result = dict(chat)
-        result["messages"] = [dict(row) for row in messages]
+        result = dict(chat, title=_decrypt(chat["title"]))
+        result["messages"] = [dict(row, content=_decrypt(row["content"])) for row in messages]
         return result
 
 
@@ -112,7 +145,7 @@ def add_message(chat_id, owner_email, role, content, message_type="text"):
             """INSERT INTO messages
                (chat_id, owner_email, role, message_type, content, created_at)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            (chat_id, owner_email, role, message_type, content, timestamp),
+            (chat_id, owner_email, role, message_type, _encrypt(content), timestamp),
         )
         conn.execute(
             "UPDATE chats SET updated_at = ? WHERE id = ? AND owner_email = ?",
@@ -125,7 +158,7 @@ def update_chat_title(chat_id, owner_email, title):
         conn.execute(
             """UPDATE chats SET title = ?, updated_at = ?
                WHERE id = ? AND owner_email = ?""",
-            (title, now_utc(), chat_id, owner_email),
+            (_encrypt(title), now_utc(), chat_id, owner_email),
         )
 
 

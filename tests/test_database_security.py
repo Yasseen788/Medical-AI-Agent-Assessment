@@ -1,4 +1,5 @@
 import tempfile
+from cryptography.fernet import Fernet
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +8,9 @@ import usage_limits
 
 class DatabaseSecurityTests(unittest.TestCase):
     def setUp(self):
+        env = patch.dict('os.environ', {'MEDICAI_DATA_KEY': Fernet.generate_key().decode('ascii')})
+        env.start()
+        self.addCleanup(env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.patcher = patch.object(database, "DB_PATH", Path(self.temp.name) / "test.db")

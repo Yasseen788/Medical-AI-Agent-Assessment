@@ -5,6 +5,7 @@ import streamlit as st
 from datetime import date, datetime
 from database import (
     initialize_database,
+    migrate_legacy_content,
     purge_expired_chats,
     create_chat,
     list_chats,
@@ -28,7 +29,12 @@ st.set_page_config(
     layout="wide",
 )
 
-initialize_database()
+try:
+    initialize_database()
+    migrate_legacy_content()
+except Exception:
+    st.error('Database encryption setup or access failed. Check the private encryption configuration.')
+    st.stop()
 purge_expired_chats()
 initialize_usage()
 
