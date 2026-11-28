@@ -1,3 +1,4 @@
+import os
 import hashlib
 import time
 from datetime import datetime
@@ -8,6 +9,7 @@ from database import get_connection
 
 USER_DAILY_LIMIT = 10
 GLOBAL_DAILY_LIMIT = 50
+GLOBAL_MONTHLY_LIMIT = 300
 MAX_INPUT_CHARS = 2000
 COOLDOWN_SECONDS = 15
 DUPLICATE_SECONDS = 120
@@ -30,12 +32,19 @@ def usage_today(owner):
         return counts(conn, owner, datetime.now(EASTERN).date().isoformat())
 
 def reserve_request(owner, kind, payload):
+    if os.getenv('MEDICAI_DISABLE_AI', '').lower() in ('1', 'true', 'yes'):
+        return 'AI requests are temporarily disabled.'
+    if not owner or not isinstance(payload, str) or len(payload) > 12000:
+        return 'Invalid request.'
     fingerprint = hashlib.sha256((kind + ":" + " ".join(payload.casefold().split())).encode()).hexdigest()
     with get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         now = time.time()
         day = datetime.fromtimestamp(now, EASTERN).date().isoformat()
         personal, total = counts(conn, owner, day)
+        monthly = conn.execute('SELECT COUNT(*) FROM api_requests WHERE day LIKE ?', (day[:7] + "-%",)).fetchone()[0]
+        if monthly >= GLOBAL_MONTHLY_LIMIT:
+            return 'Monthly application request limit reached.'
         if personal >= USER_DAILY_LIMIT or total >= GLOBAL_DAILY_LIMIT:
             return "Daily request limit reached. Resets at midnight Eastern Time."
         if conn.execute("SELECT 1 FROM api_requests WHERE owner_email=? AND fingerprint=? AND requested_at>? LIMIT 1", (owner, fingerprint, now-DUPLICATE_SECONDS)).fetchone():
