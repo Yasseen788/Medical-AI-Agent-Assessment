@@ -562,7 +562,8 @@ st.caption(
     "recognized health-information sources and displays citations."
 )
 
-prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
+with st.container():
+    prompt = st.chat_input("Ask a health-information question...", max_chars=MAX_INPUT_CHARS)
 
 if prompt:
     if contains_identifier(prompt):
