@@ -550,7 +550,13 @@ if submitted:
                     "content": "Explain general medical concepts for this fictional case, not a diagnosis: " + json.dumps(safe_case)
                 }], assessment_mode=True)
                 add_message(active_chat_id, user_email, "assistant", answer, "text")
-            except Exception:
+            except Exception as error:
+                import logging
+                logging.getLogger(__name__).error(
+                    "Report generation failed: type=%s status=%s",
+                    type(error).__name__,
+                    getattr(error, "status_code", None),
+                )
                 st.error("Report generation failed. You can retry through the chat.")
                 st.stop()
         st.rerun()
